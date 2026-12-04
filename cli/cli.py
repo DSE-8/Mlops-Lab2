@@ -2,87 +2,30 @@
 Main CLI or app entry point
 """
 
+from PIL import Image
 import click
-from mylib.calculator import add, subtract, multiply, divide, power
+from mylib.preprocessing import resize
+from mylib.classifier import predict
 
 
-# We create a group of commands
 @click.group()
 def cli():
-    """Main CLI to perform arithmetical operations."""
+    """Main CLI to perform image classification."""
 
 
-# We create a command, named add, associated with the previous group, which receives two float arguments (a and b)
-@cli.command("add")
-@click.argument("a", type=float)
-@click.argument("b", type=float)
-def add_cli(a, b):
-    """Add two numbers together
-
-    Example:
-        uv run python -m cli.cli add 1 2
-    """
-
-    click.echo(click.style(str(add(a, b)), fg="green"))
-
-
-# We create a command, named subtract, associated with the previous group, which receives two float arguments (a and b)
-@cli.command("subtract")
-@click.argument("a", type=float)
-@click.argument("b", type=float)
-def subtract_cli(a, b):
-    """Subtract two numbers
+@cli.command("predict")
+@click.argument("file", type=str)
+@click.argument("size", nargs=2, type=int)
+def add_cli(file, size):
+    """Resize a provided image to the target size and predicts the class
 
     Example:
-        uv run python -m cli.cli subtract 5 3
+        uv run python -m cli.cli predict img.png 32 32
     """
-
-    click.echo(click.style(str(subtract(a, b)), fg="green"))
-
-
-# We create a command, named multiply, associated with the previous group, which receives two float arguments (a and b)
-@cli.command("multiply")
-@click.argument("a", type=float)
-@click.argument("b", type=float)
-def multiply_cli(a, b):
-    """Multiply two numbers
-
-    Example:
-        uv run python -m cli.cli multiply 2 3
-    """
-
-    click.echo(click.style(str(multiply(a, b)), fg="green"))
-
-
-# We create a command, named divide, associated with the previous group, which receives two float arguments (a and b)
-@cli.command("divide")
-@click.argument("a", type=float)
-@click.argument("b", type=float)
-def divide_cli(a, b):
-    """Divide two numbers
-
-    Example:
-        uv run python -m cli.cli divide 6 3
-    """
-
-    if b == 0:
-        click.echo(click.style("Error: Division by zero", fg="red"))
-    else:
-        click.echo(click.style(str(divide(a, b)), fg="green"))
-
-
-# We create a command, named power, associated with the previous group, which receives two float arguments (a and b)
-@cli.command("power")
-@click.argument("a", type=float)
-@click.argument("b", type=float)
-def power_cli(a, b):
-    """Raise a number to the power of another
-
-    Example:
-        uv run python -m cli.cli power 2 3
-    """
-
-    click.echo(click.style(str(power(a, b)), fg="green"))
+    with Image.open(file) as raw_img:
+        img = resize(raw_img, size)
+    cls = predict(img)
+    click.echo(click.style(cls, fg="green"))
 
 
 # Main entry point

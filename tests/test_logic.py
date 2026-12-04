@@ -2,31 +2,27 @@
 Unit testing of the application's logic
 """
 
+from PIL import Image, ImageChops
 import pytest
+import random
 
-from mylib.calculator import add, divide, multiply, power, subtract
-
-
-def test_add():
-    assert add(1, 2) == 3
+from mylib.preprocessing import resize
+from mylib.classifier import predict
 
 
-def test_subtract():
-    assert subtract(5, 3) == 2
+@pytest.fixture
+def black_64x64():
+    return Image.new(mode="RGB", size=(64, 64))
 
 
-def test_multiply():
-    assert multiply(2, 3) == 6
+def test_resize(black_64x64):
+    target_size = (32, 32)
+    expected = Image.new(mode="RGB", size=target_size)
+    img = resize(black_64x64, target_size)
+    diff = ImageChops.difference(img, expected)
+    assert diff.getbbox() is None
 
 
-def test_divide():
-    assert divide(6, 3) == 2
-
-
-def test_divide_by_zero():
-    with pytest.raises(ZeroDivisionError):
-        divide(1, 0)
-
-
-def test_power():
-    assert power(2, 3) == 8
+def test_predict(black_64x64):
+    random.seed(42)
+    assert predict(black_64x64) == "Cat"

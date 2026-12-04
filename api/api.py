@@ -1,34 +1,25 @@
 """
-REST API of the calculator built with FastAPI.
+REST API of the classifier built with FastAPI.
 
 Endpoints:
     GET  /           home page with a link to the interactive documentation
     GET  /health     health check (Docker HEALTHCHECK, CI smoke test, Render)
-    POST /calculate  arithmetical operation (form data: op, a, b)
+    POST /predict  prediction ##(form data: op, a, b)
 """
 
-import math
+import os
+import tempfile
+import subprocess
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, Request, File, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from mylib.calculator import add, divide, multiply, power, subtract
-
-# Operations supported by the API and the function that implements each one
-OPERATIONS = {
-    "add": add,
-    "subtract": subtract,
-    "multiply": multiply,
-    "divide": divide,
-    "power": power,
-}
-
 # Create an instance of FastAPI
 app = FastAPI(
-    title="API of the Calculator using FastAPI",
-    description="API to perform arithmetical operations using mylib.calculator",
+    title="API of the Classifier using FastAPI",
+    description="API to classify images using mylib.classifier",
     version="1.1.0",
 )
 
@@ -50,33 +41,41 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/calculate")
-def calculate(op: str = Form(), a: float = Form(), b: float = Form()):
-    """
-    Performs an arithmetical operation according to the input parameters.
-
-    - op: add, subtract, multiply, divide or power (case-insensitive)
-    - a, b: operands
-    """
-    op = op.lower()
-    operation = OPERATIONS.get(op)
-    if operation is None:
-        raise HTTPException(status_code=400, detail="Invalid operation")
-    if op == "divide" and b == 0:
-        raise HTTPException(status_code=400, detail="Zero division not allowed")
+@app.post("/predict")
+async def predict_image(
+    file: UploadFile = File(...), width: int = Form(32), height: int = Form(32)
+):
+    # 1. Save the uploaded image to a temporary file
+    suffix = os.path.splitext(file.filename)[1] or ".png"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(await file.read())
+        tmp_path = tmp.name
 
     try:
-        result = operation(a, b)
-    except OverflowError as exc:
-        raise HTTPException(status_code=400, detail="Result too large") from exc
-
-    # JSON cannot represent complex numbers, inf or nan
-    if isinstance(result, complex) or not math.isfinite(result):
-        raise HTTPException(
-            status_code=400, detail="The result is not a finite real number"
+        # 2. Run your CLI command using the temp file path and positional size
+        result = subprocess.run(
+            [
+                "uv",
+                "run",
+                "python",
+                "-m",
+                "cli.cli",
+                "predict",
+                tmp_path,
+                str(width),
+                str(height),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
         )
+        # 3. Return whatever your CLI printed via click.echo()
+        return {"prediction": result.stdout.strip()}
 
-    return {"result": result}
+    finally:
+        # 4. Clean up the temporary image file
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 # Entry point (for direct execution only: python -m api.api)
