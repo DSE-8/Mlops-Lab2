@@ -4,12 +4,13 @@ SHELL := /bin/bash
 PATH := $(HOME)/.local/bin:$(PATH)
 
 # Local port of the API (can be overridden: make run-api PORT=9000)
+IMAGE ?= classifier-api
 PORT ?= 8000
 # Source folders checked by black and pylint
 SRC := mylib api cli
 
 # Specify targets that are orders, not files, so that it executes them if someone creates a file/folder with the same name
-.PHONY: install format format-check lint test run-api refactor all
+.PHONY: install format format-check lint test run-api run-gui docker-build docker-run refactor all
 
 # Installs uv (if needed) and the dependencies, failing if uv.lock is out of date
 install:
@@ -36,6 +37,17 @@ test:
 # Runs the API locally with auto-reload: http://localhost:8000/docs
 run-api:
 	uv run uvicorn api.api:app --reload --port $(PORT)
+
+# Runs the Gradio GUI locally against the local API (start it first with make run-api):
+# http://localhost:7860
+run-gui:
+	API_URL=http://localhost:$(PORT) uv run python gui/app.py
+
+docker-build:
+	docker build -t $(IMAGE) .
+
+docker-run:
+	docker run --rm -p $(PORT):8000 $(IMAGE)
 
 refactor: format lint
 

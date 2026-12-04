@@ -7,14 +7,16 @@ Endpoints:
     POST /predict  prediction ##(form data: op, a, b)
 """
 
-import os
-import tempfile
-import subprocess
+import io
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request, File, UploadFile
+from fastapi import FastAPI, Form, Request, HTTPException, File, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from PIL import Image, UnidentifiedImageError
+
+from mylib.preprocessing import resize
+from mylib.classifier import predict
 
 # Create an instance of FastAPI
 app = FastAPI(
@@ -45,37 +47,15 @@ def health():
 async def predict_image(
     file: UploadFile = File(...), width: int = Form(32), height: int = Form(32)
 ):
-    # 1. Save the uploaded image to a temporary file
-    suffix = os.path.splitext(file.filename)[1] or ".png"
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(await file.read())
-        tmp_path = tmp.name
-
     try:
-        # 2. Run your CLI command using the temp file path and positional size
-        result = subprocess.run(
-            [
-                "uv",
-                "run",
-                "python",
-                "-m",
-                "cli.cli",
-                "predict",
-                tmp_path,
-                str(width),
-                str(height),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        # 3. Return whatever your CLI printed via click.echo()
-        return {"prediction": result.stdout.strip()}
+        contents = await file.read()
+        img = Image.open(io.BytesIO(contents)).convert("RGB")
+    except UnidentifiedImageError as exc:
+        raise HTTPException(status_code=400, detail="Invalid image file") from exc
 
-    finally:
-        # 4. Clean up the temporary image file
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
+    resized_img = resize(img, (width, height))
+    prediction = predict(resized_img)
+    return {"prediction": prediction}
 
 
 # Entry point (for direct execution only: python -m api.api)

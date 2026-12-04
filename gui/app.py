@@ -1,12 +1,12 @@
 """
-Gradio GUI of the calculator (frontend).
+Gradio GUI of the Classifier (frontend).
 
 It is a microservice of its own: it does not import the logic of the project, it
 only calls the /calculate endpoint of the REST API (backend) through HTTP. The URL
 of the API is read from the API_URL environment variable, so it does not need to
 be hard-coded. It is hosted on Render as a web service of its own (see README.md).
 """
-
+import io
 import os
 
 import gradio as gr
@@ -19,24 +19,33 @@ API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 # wake up; the first request may have to wake up the API too, so the timeout is generous
 TIMEOUT = float(os.environ.get("API_TIMEOUT", "90"))
 
-OPERATIONS = ["add", "subtract", "multiply", "divide", "power"]
+def predict(image, width, height):
+    """Calls the API and returns the predicted class or a readable error message."""
+    if image is None:
+        return "Error: an image is required"
 
+    # Convert the PIL Image from Gradio into PNG bytes in memory
+    img_bytes = io.BytesIO()
+    image.save(img_bytes, format="PNG")
+    img_bytes.seek(0)
 
-def calculate(a, b, operation):
-    """Calls the API and returns the result or a readable error message."""
-    if a is None or b is None:
-        return "Error: both numbers are required"
+    files = {"file": ("image.png", img_bytes, "image/png")}
+    data = {
+        "width": int(width) if width is not None else 32,
+        "height": int(height) if height is not None else 32,
+    }
 
-    payload = {"op": operation, "a": a, "b": b}
     try:
-        response = requests.post(f"{API_URL}/calculate", data=payload, timeout=TIMEOUT)
+        response = requests.post(
+            f"{API_URL}/predict", files=files, data=data, timeout=TIMEOUT
+        )
     except requests.exceptions.Timeout:
         return "Error: the API did not answer in time (it may be starting, try again)"
     except requests.exceptions.RequestException as exc:
         return f"Error: could not connect to the API ({exc})"
 
     if response.ok:
-        return str(response.json()["result"])
+        return str(response.json()["prediction"])
 
     try:
         detail = response.json().get("detail", response.text)
@@ -47,16 +56,16 @@ def calculate(a, b, operation):
 
 # GUI created using Gradio
 demo = gr.Interface(
-    fn=calculate,
+    fn=predict,
     inputs=[
-        gr.Number(label="Number X"),
-        gr.Number(label="Number Y"),
-        gr.Dropdown(choices=OPERATIONS, value="add", label="Arithmetical operation"),
+        gr.Image(type="pil", label="Image to classify"),
+        gr.Number(value=32, precision=0, label="Target width"),
+        gr.Number(value=32, precision=0, label="Target height"),
     ],
-    outputs=gr.Textbox(label="Result"),
-    title="Calculator created with FastAPI and Gradio",
+    outputs=gr.Textbox(label="Prediction"),
+    title="Classifier created with FastAPI and Gradio",
     description=(
-        "Interactive calculator using the /calculate endpoint of the API. "
+        "Interactive classifier using the /predict endpoint of the API. "
         "The first request may take a while if the API is starting."
     ),
 )
